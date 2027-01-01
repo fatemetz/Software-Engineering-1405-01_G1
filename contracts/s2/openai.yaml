@@ -1,0 +1,283 @@
+
+openapi: 3.1.0
+
+info:
+  title: S2 Group Trip Planner
+  version: 0.1.0
+  description: >-
+    Manages group trips, shared places, scheduled itineraries and attendance
+    confirmations. It provides executed itinerary information to S8 and
+    one-time review permission verification to S5.
+
+tags:
+  - name: attendance
+    description: Attendance confirmation for trip stops
+  - name: review-permissions
+    description: One-time permissions for submitting reviews
+  - name: executed-itinerary
+    description: Information about completed trips and confirmed stops
+
+paths:
+  /trips/{trip_id}/stops/{stop_id}/attendance:
+    post:
+      operationId: recordAttendance
+      summary: Record attendance at a trip stop
+      description: >-
+        Records the signed-in member's attendance at a stop belonging to
+        the specified trip. The attendance time is assigned by S2.
+        Repeated requests for the same member and stop do not create
+        duplicate attendance records.
+      tags: [attendance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stop_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Attendance was recorded successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attendance"
+              example:
+                id: 301
+                trip_id: 120
+                stop_id: 45
+                member_id: 18
+                attended_at: "2027-01-04T10:30:00+03:30"
+        "200":
+          description: Attendance had already been recorded; no duplicate was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Attendance"
+              example:
+                id: 301
+                trip_id: 120
+                stop_id: 45
+                member_id: 18
+                attended_at: "2027-01-04T10:30:00+03:30"
+        "400":
+          $ref: "../_shared/components.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "../_shared/components.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "../_shared/components.yaml#/components/responses/Forbidden"
+        "404":
+          $ref: "../_shared/components.yaml#/components/responses/NotFound"
+
+  /review-permissions/consume:
+    post:
+      operationId: consumeReviewPermission
+      summary: Verify and consume a one-time review permission
+      description: >-
+        Intended for S5. S2 checks whether an unused review permission
+        exists for the specified member and stop. If it exists, S2
+        consumes it atomically and confirms the permission. A permission
+        cannot be consumed more than once. The service-to-service
+        authentication mechanism must be agreed with S5.
+      tags: [review-permissions]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewPermissionConsumeInput"
+            example:
+              member_id: 18
+              stop_id: 45
+      responses:
+        "200":
+          description: A valid permission was found and consumed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPermissionResult"
+              example:
+                permission_id: 801
+                member_id: 18
+                stop_id: 45
+                status: consumed
+                consumed_at: "2027-01-04T11:00:00+03:30"
+        "400":
+          $ref: "../_shared/components.yaml#/components/responses/BadRequest"
+        "404":
+          description: No valid permission exists for this member and stop.
+          content:
+            application/json:
+              schema:
+                $ref: "../_shared/components.yaml#/components/schemas/Error"
+              example:
+                detail: No valid review permission was found.
+        "409":
+          description: The permission has already been consumed.
+          content:
+            application/json:
+              schema:
+                $ref: "../_shared/components.yaml#/components/schemas/Error"
+              example:
+                detail: This review permission has already been consumed.
+
+  /trips/{trip_id}/executed-itinerary:
+    get:
+      operationId: getExecutedItinerary
+      summary: Get the executed itinerary of a trip
+      description: >-
+        Returns the trip information and its confirmed stops in visit order.
+        Only confirmed stops are included. Intended for S8 to create a
+        travelogue after the trip has been completed. Access is restricted
+        to authorized service requests; the service-to-service
+        authentication mechanism must be agreed.
+      tags: [executed-itinerary]
+      parameters:
+        - name: trip_id
+          in: path
+          required: true
+          description: ID of the trip managed by S2.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Executed itinerary of the trip.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutedItinerary"
+              example:
+                trip_id: 120
+                destination_id: 1043
+                trip_date: "2027-01-04"
+                status: completed
+                stops:
+                  - stop_id: 45
+                    place_id: 4821
+                    visit_order: 1
+                    visit_date: "2027-01-04"
+                    visited_at: "2027-01-04T10:30:00+03:30"
+                  - stop_id: 46
+                    place_id: 4907
+                    visit_order: 2
+                    visit_date: "2027-01-04"
+                    visited_at: "2027-01-04T13:15:00+03:30"
+        "404":
+          $ref: "../_shared/components.yaml#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: "../_shared/components.yaml#/components/securitySchemes/bearerAuth"
+
+  schemas:
+    Attendance:
+      type: object
+      required:
+        - id
+        - trip_id
+        - stop_id
+        - member_id
+        - attended_at
+      properties:
+        id:
+          type: integer
+        trip_id:
+          type: integer
+        stop_id:
+          type: integer
+        member_id:
+          type: integer
+        attended_at:
+          type: string
+          format: date-time
+
+    ReviewPermissionConsumeInput:
+      type: object
+      required:
+        - member_id
+        - stop_id
+      properties:
+        member_id:
+          type: integer
+          description: ID of the member who attended the stop.
+        stop_id:
+          type: integer
+          description: ID of the stop for which the review permission was issued.
+
+    ReviewPermissionResult:
+      type: object
+      required:
+        - permission_id
+        - member_id
+        - stop_id
+        - status
+        - consumed_at
+      properties:
+        permission_id:
+          type: integer
+        member_id:
+          type: integer
+        stop_id:
+          type: integer
+        status:
+          type: string
+          enum: [consumed]
+        consumed_at:
+          type: string
+          format: date-time
+
+    ExecutedItinerary:
+      type: object
+      required:
+        - trip_id
+        - destination_id
+        - trip_date
+        - status
+        - stops
+      properties:
+        trip_id:
+          type: integer
+        destination_id:
+          description: ID of the destination in the relevant external service.
+          type: integer
+        trip_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [completed]
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExecutedStop"
+
+    ExecutedStop:
+      type: object
+      required:
+        - stop_id
+        - place_id
+        - visit_order
+        - visit_date
+        - visited_at
+      properties:
+        stop_id:
+          type: integer
+        place_id:
+          description: ID of the place in C1.
+          type: integer
+        visit_order:
+          type: integer
+          minimum: 1
+        visit_date:
+          type: string
+          format: date
+        visited_at:
+          type: string
+          format: date-time

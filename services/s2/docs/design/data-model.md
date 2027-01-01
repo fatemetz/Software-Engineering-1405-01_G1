@@ -129,7 +129,6 @@ erDiagram
         timestamptz created_at
         timestamptz delivered_at
         timestamptz consumed_at
-        uuid consume_request_id UK
         integer delivery_attempts
         timestamptz next_retry_at
         timestamptz expires_at
@@ -971,46 +970,91 @@ S2 authenticates S5 as a service before processing this endpoint. A retry with t
 
 ## 4. Contract and Data
 
-### Shared places, preferences and voting
+This section maps contract data to its authoritative source. It does not by itself finalize endpoint names or schemas. The provider's `contracts/s2/openapi.yaml` is the normative API definition after consumer review and agreement. S2 never exposes direct database access to another service.
 
-The following is a preliminary source mapping for the S2 operations in this scope. It identifies sources of logical response fields, not agreed API names or schemas. Exact field names and types must be aligned with `openapi.yaml` before the contract is agreed.
+### 4.1 Shared places, preferences and voting
 
-| Contract operation / information | Data source | Description |
+| Contract operation / information | Data source | Data supplied by S2 / ownership rule |
 |---|---|---|
-| Regional recommendations | S1 contract | Suggested external place identifiers are returned by S1. |
-| Validate place and retrieve place details | C1 contract | Retrieves authoritative place information; S2 stores the agreed external place identifier. |
-| Shared list and member preferences | `s2_trip_place`, `s2_preference`, `s2_trip_member` and agreed external contracts | Shared-list entry, trip identifier, place identifier, member identifier and interest score come from S2; place and member display information is obtained through the appropriate contract or team-defined member source. |
-| Register or update member preference | `s2_trip_place`, `s2_preference` | Returns the shared place and current saved interest score. |
-| Create or view a poll | `s2_poll`, `s2_poll_option` | Poll identifier, trip identifier, deadline, quorum, status and available shared-place options. |
-| Register a vote | `s2_poll_vote` | Poll identifier, voter and selected option. |
-| Poll result | `s2_poll`, `s2_poll_option`, `s2_poll_vote` | Result status, winner and calculated vote counts for each option. |
-| Extend a poll or resolve a tie | `s2_poll`, `s2_poll_vote` | Updated deadline or confirmed winning option and status; existing votes are preserved. |
-| Aggregated scores and satisfaction comparison | `s2_preference`, `s2_trip_place`, `s2_trip_member` | Group scores and satisfaction are calculated from registered preferences; the membership set is used to find members without preferences. |
-| Select the aggregation method | `s2_aggregation_choice` | Stores and returns the selected method for the trip. |
+| Regional recommendations | S1 contract | S2 consumes recommendations from S1; S1 owns the recommendation data. |
+| Validate a place and retrieve place details | C1 contract | S2 consumes C1's authoritative place record and stores only the agreed external `place_id`. |
+| Shared list and member preferences | `s2_trip_place`, `s2_preference`, `s2_trip_member` plus owner contracts | S2 supplies trip/place references, member references and interest scores. Place and user display details remain with their owning services. |
+| Register or update a preference | `s2_trip_place`, `s2_preference` | S2 returns the saved shared-place reference and current interest score. |
+| Create/view a poll and its options | `s2_poll`, `s2_poll_option` | S2 supplies poll ID, trip ID, deadline, quorum, status and eligible options. |
+| Register a vote and return its result | `s2_poll_vote`, `s2_poll`, `s2_poll_option` | S2 owns votes and derives vote counts, winner and result status. |
+| Aggregated scores and satisfaction comparison | `s2_preference`, `s2_trip_place`, `s2_trip_member` | S2 calculates group scores from saved preferences; the exact satisfaction formula remains subject to OQ-F5. |
+| Select the aggregation method | `s2_aggregation_choice` | S2 stores and returns the method selected for itinerary generation. |
 
-### Itinerary and rescheduling
+### 4.2 Itinerary and rescheduling
 
-| Contract operation / information | Data source | Description |
+| Contract operation / information | Data source | Data supplied by S2 / ownership rule |
 |---|---|---|
-| Visit duration and route selection | `s2_visit_duration`, `s2_trip_route` | Inputs saved before plan generation. |
-| Show the active itinerary | `s2_itinerary_version`, `s2_itinerary_stop`, `s2_version_stop` | Version number, stops, times and durations; place names come from C1. |
-| Edit the itinerary | same tables | The base version is compared with the active one; an accepted change creates a new version. |
-| Replacement proposal and votes | `s2_replacement_proposal`, `s2_replacement_stop`, `s2_replacement_vote` | Proposal state, proposed stops and votes. |
-| Planned trip information for S4 | `s2_trip`, active version and its stops | Places and times (FR-08.11). |
+| Visit duration and selected routes | `s2_visit_duration`, `s2_trip_route` | S2 supplies the user-selected duration and route identifiers. Route details remain owned by S6. |
+| Show the active itinerary | `s2_trip`, `s2_itinerary_version`, `s2_itinerary_stop`, `s2_version_stop` | S2 supplies trip ID, active version, ordered stops, `place_id` / external item identifiers, `starts_at` and `duration_minutes`. Place names and place details are resolved through C1. |
+| Edit an itinerary | itinerary version and stop tables | S2 checks the submitted base version against the current active version. An accepted edit creates a new version; incompatible edits are rejected rather than silently overwriting another member's changes. |
+| Replacement proposal and votes | `s2_replacement_proposal`, `s2_replacement_stop`, `s2_replacement_vote` | S2 supplies proposal state, proposed ordered stops, deadline and vote outcome. |
+| Planned trip information for S4 | `s2_trip`, active version and its stops | S2 supplies the planned trip data required by S4; S4 remains owner of closure notices and travel-condition alerts. |
 
-### Attendance and review permission
+### 4.3 Attendance and review permission — S5A and S5B
 
-This section maps the data used by the S2–S5 contract to its source tables. The exact field names must be finalized after the contract is agreed upon with S5.
+S2 owns attendance confirmation and review-permission issuance/consumption. S5 owns review text, media and ratings. The accepted data need from S5A:N-02 and S5B:N-01 is represented by the same permission contract; S5A and S5B must agree whether they use one shared S5 integration endpoint or separate consumer-facing endpoints.
 
-| Contract operation / information | Data source | Description |
+| Contract operation / information | Data source | Data supplied / checked |
 |---|---|---|
-| Attendance registration | `s2_attendance` | The member identifier, itinerary stop identifier, and attendance timestamp are stored in this table. |
-| Review permission delivery to S5 | `s2_attendance`, `s2_review_permission`, `s2_review_signing_key` | S2 signs a JWT using the active private key, includes `kid`, and sends the token, expiry and key identifier to S5. |
-| Public-key publication | `s2_review_signing_key` | S2 publishes public JWKs through JWKS; private key material is held outside the database. |
-| Permission delivery retry | `s2_review_permission` | The permission status, delivery attempt count, next retry time and fixed expiry are stored here. |
-| Permission verification by S5 | `s2_review_signing_key`, signed JWT | S5 verifies the signature and standard claims using the public key and then asks S2 to consume the permission. |
-| Permission consumption | `s2_attendance`, `s2_review_permission` | S2 checks the stored permission and matching user/stop/place identifiers and atomically changes `available` to `consumed`. |
-| Review content and rating | S5 database | Review text and rating are stored and managed by S5, not by S2. |
+| Register attendance | `s2_attendance`, `s2_trip_member`, `s2_itinerary_stop` | S2 records the authenticated trip member, eligible stop and server-generated `attended_at`. This is member-reported attendance, not GPS proof. |
+| Issue and deliver review permission | `s2_attendance`, `s2_review_permission`, `s2_review_signing_key` | S2 creates at most one permission per attendance, signs a JWT, and delivers it to the S5 endpoint agreed in the S5 contract. |
+| Permission claims | permission and attendance records | Signed claims: `iss` (S2), `aud` (S5), `sub` (external `user_id`), `jti` (permission UUID), `stop_id` (S2 stop UUID), `place_id` (canonical C1 identifier), `iat`, `nbf`, and `exp`. The signed token is authoritative; S5 must compare `sub`, `stop_id` and `place_id` with the review being submitted. |
+| Publish public verification keys | `s2_review_signing_key` | S2 publishes public JWKs only. The proposed JWKS path is `GET /api/v1/review-permissions/jwks`; final path and authentication policy require agreement with S5A/S5B. |
+| Verify and consume permission | `s2_review_permission`, `s2_attendance`, `s2_review_signing_key` | S5 verifies the JWT signature and standard claims, then calls S2's proposed consume operation. S2 independently verifies the stored state, expiry and claim-to-record match, and atomically changes `available` to `consumed`. |
+| Review content and rating | S5 database | Not supplied or stored by S2. S2 does not claim to provide review text, media, ratings or user-written impressions. |
+
+**Proposed S5 → S2 consume operation (not yet agreed):** `POST /api/v1/review-permissions/consume`. The request carries `permission_id`, `user_id`, `stop_id` and `place_id`; an `Idempotency-Key` UUID is supplied in the header. A successful response returns `permission_id`, `status=consumed` and `consumed_at`. S2 authenticates the calling service, rechecks the permission against its own database, and performs an atomic conditional update. Signature verification alone is not proof of one-time use. A retry with the same idempotency key returns the prior successful result; a different key for an already-consumed permission is rejected.
+
+**Failure behaviour:** fail closed. S5 must not create a review when the signature/key is invalid, the token is expired, claims do not match, the permission is missing/already consumed, or S2 cannot confirm consumption. S2 must not consume a permission on a failed validation or unavailable/unauthenticated consume request. Delivery retries do not extend the token's fixed `exp`.
+
+**Still requiring agreement with S5A and S5B:** token lifetime and clock-skew tolerance; exact JWT claim names and identifier semantics; JWKS URL, cache lifetime and refresh behaviour; service-to-service authentication; delivery endpoint and acknowledgement semantics; consume request/response and error envelope; idempotency-key scope; and key rotation/revocation procedure. RS256/JWKS is the current design proposal, not a recorded cross-team agreement.
+
+### 4.4 Executed itinerary and published-story stops — S8A and S8B
+
+The two S8 requests describe complementary directions. S2 is the provider of executed-trip information to S8 and the consumer of published-story stops from S8. S8A:N-06 and the second part of S8B:N-03 were rejected because they reverse the ownership/direction: S8 sends its ordered story stops to S2; S2 decides whether and how to add them to an itinerary.
+
+| Contract operation / information | Direction | Data source | Data supplied / behaviour |
+|---|---|---|---|
+| Retrieve executed trip for travelogue draft | S2 → S8A/S8B | `s2_trip`, active/final `s2_itinerary_version`, `s2_itinerary_stop`, `s2_version_stop`, `s2_attendance` | S2 supplies trip ID, destination, trip date(s), ordered confirmed stops, canonical C1 `place_id` where applicable, stop order and visit time. Only confirmed/eligible stops are returned. |
+| Retrieve published story stops for adding to a trip | S8 → S2 | S8-owned published-story data, returned through S8 contract | S8 supplies story ID and ordered stops with C1 `place_id` values (and any display metadata owned by S8). S2 validates each place with C1 and applies its own itinerary rules before adding stops. |
+| Accept/reject/skip duplicate or incomplete imported stops | S2 internal operation | `s2_itinerary_stop`, active itinerary/version and C1 validation | S2 owns all decisions and reports per-stop outcomes to its user. S8 does not accept/reject S2 itinerary changes. |
+| User impressions / review text | S5-owned data | Not available in S2 | S2 cannot provide impressions or review content. S8 must obtain these from S5 through its own agreed contract if required. |
+
+**Proposed S2 → S8 executed-trip read:** a read-only operation scoped to a trip identifier, conceptually `GET /api/v1/trips/{trip_id}/executed-itinerary`. Response fields should include `trip_id`, `destination`, `trip_start_date` (or the agreed trip-date representation), and `stops[]` ordered by the executed itinerary, with `stop_id`, `place_id` when the stop is a C1 place, `stop_order`, `attended_at` (the server timestamp recorded in `s2_attendance`) and attendance-confirmation state. The exact route, date semantics and whether the response includes only confirmed stops must be fixed in `openapi.yaml` after S8 review. S2 does not provide a singular origin: group members may arrive from different places. If S8 means the first common visit point, it can derive it from the first ordered stop. S2 also does not supply recorded impressions/reviews.
+
+**Proposed S8 → S2 story-stop import:** S2 calls the S8 operation after the user chooses a published story. S8 returns the published story's ordered stop list and C1 place identifiers. S2 validates the story response and each place, deduplicates against the trip itinerary, and reports accepted, rejected, duplicate and incomplete items. The user’s selection is retained for retry if S8 is unavailable. If S8 is unavailable or the story is unpublished/invalid, no partial itinerary update is committed. The final endpoint and response schema belong in S8's provider contract; S2 must not define or edit S8's contract files.
+
+### 4.5 Shared contract conventions
+
+The following conventions are taken from the Phase 4 specification and must be referenced from `contracts/_shared/components.yaml` in the OpenAPI contract rather than redefined inconsistently by S2:
+
+- Authenticated user operations use the shared `bearerAuth` security scheme. Service-to-service authentication for S2↔S5 and S2↔S8 must be specified separately and agreed by the involved teams; user bearer authentication must not be assumed to authenticate another service.
+- List operations use `page` and `page_size`; paginated responses contain `count`, `next`, `previous` and `results`. The exact maximum/default page size follows the shared component.
+- Invalid input returns HTTP `400` with field-level messages; other errors use the shared `detail` error field. More specific status codes may be used only where the shared contract allows and must retain the common error envelope.
+- Timestamps use ISO 8601 with an explicit offset, e.g. `2027-01-04T10:00:00+03:30`. All service-generated timestamps are timezone-aware.
+- Locations use GeoJSON with coordinate order `[longitude, latitude]`. S2 should not invent location fields for the review-permission or executed-itinerary responses when they are not required.
+- For data owned by another service, exchange its identifier only (e.g. C1 `place_id`); do not duplicate the owner's full entity representation as S2-owned data.
+- Paths use lowercase words separated by hyphens; JSON field names use `snake_case`.
+- When a provider must notify a consumer of a change, the provider sends a `POST` webhook to the consumer-provided address; the webhook shape is documented under `webhooks` in the provider's OpenAPI file. Polling/read operations and webhooks must not be confused.
+- Every operation in `openapi.yaml` must define request parameters/body, success response, relevant errors and at least one realistic response example.
+
+### 4.6 Versioning and agreement status
+
+Phase 4 contract publication follows the course rules: the initial contract version is `0.1.0`; each subsequent draft increments the minor version (`0.2.0`, `0.3.0`, ...). Each version is submitted through a PR under `contracts/s2/` and recorded in `CHANGELOG.md`. `consumers.yaml` lists each consumer and its exact request IDs.
+
+After the provider PR is merged, S2 posts the version number, repository link, and the accepted/modified/rejected request IDs under the S2 service forum post. Each consumer reviews that version and replies under its own request. Only after all relevant consumers accept the version may S2 mark it `agreed` in `CHANGELOG.md`. The Phase 4 agreed version is not yet the final `1.0.0`; the course specification reserves `1.0.0` for Phase 5 after coach approval.
+
+**Current status based on the supplied forum replies:**
+
+- S8A:N-06: rejected (wrong direction); no S8A → S2 add-stops operation is accepted.
+- S8A:N-07: accepted in part; trip identifier, destination, ordered stops, trip date and visit time are accepted; origin is not supplied as a separate field; impressions/reviews are rejected as S2 does not own them.
+- S5A:N-02 and S5B:N-01: requested data fields accepted in principle; cryptographic and API details remain open and must not be marked `agreed` until S5A/S5B review the same concrete contract version.
+- S8B:N-03: first requirement (S2 → S8 executed itinerary) accepted; second requirement (S8 → S2 published-story stops) rejected as a request direction, but the reverse S8 → S2 capability is part of S2's own consumer requirement and must be agreed with S8 through S8's provider contract.
 
 ## Requirement Traceability
 
@@ -1067,11 +1111,26 @@ Trip, member and invitation traceability is listed under each table in section 3
 3. Decide whether the group sets daily start and end times.
 4. Confirm whether routes are only selected by the creator or are also scored by members like places.
 
-### Attendance and review permission
+### Attendance and review permission (S5A / S5B)
 
-1. Confirm the exact names and primary-key types of `s2_trip_member` and `s2_itinerary_stop` with the team members responsible for trip members and itinerary design.
-2. Agree with S5 on the JWT claim names, JWKS endpoint, consume request/response, service authentication and delivery endpoint.
-3. Agree on the permission validity duration and clock-skew allowance; these are configuration/contract decisions and are not fixed by this data model.
-4. Agree on delivery retry policy and what happens if a permission expires before S5 acknowledges delivery.
-5. Decide the private-key storage mechanism (KMS/secret manager) and key-rotation/revocation procedure; never store private keys in PostgreSQL.
-6. Update `contracts/s2/openapi.yaml` after the S2–S5 contract is agreed, then merge this ER fragment into the complete S2 ER diagram and check the final design for consistency and 3NF.
+1. Confirm with S5A and S5B whether both consumers use one shared S5 integration boundary or separate endpoints, and identify the service identity used for service-to-service authentication.
+2. Agree on the JWT profile: RS256, exact claim names/types, `iss`/`aud` values, canonical C1 `place_id`, token lifetime and clock-skew tolerance. RS256/JWKS is a proposal until accepted by both S5 teams.
+3. Agree on the exact JWKS URL, cache-control/cache lifetime, unknown-`kid` refresh behaviour and the key-rotation/revocation procedure.
+4. Agree on the S2 → S5 permission-delivery endpoint, acknowledgement semantics, retry/backoff policy, and behaviour when a permission expires before delivery is acknowledged.
+5. Agree on the S5 → S2 consume request/response, error envelope, idempotency-key scope and atomic-consumption semantics. S5 must create a review only after successful consumption.
+6. Confirm the final names and primary-key types of `s2_trip_member` and `s2_itinerary_stop` with the owners of those tables.
+
+### Executed itinerary and story stops (S8A / S8B)
+
+1. Agree with S8 on the S2 → S8 executed-itinerary operation, authorization, exact route and response schema. The response must distinguish trip date from each stop's attendance timestamp (`attended_at`) and preserve stop order.
+2. Confirm whether the executed-itinerary response includes only attendance-confirmed stops and how non-place stops (e.g. route/event stops without a C1 `place_id`) are represented for S8.
+3. Agree with S8 on the S8 → S2 published-story-stops operation, including story publication validation, ordered C1 `place_id` values, duplicate/incomplete stop handling and retry behaviour. S2 owns the final itinerary mutation.
+4. Confirm the meaning of `destination` and trip date fields in the response. S2 does not provide a separate origin because members may arrive from different places; the first ordered stop can be interpreted as a common meeting point only if S8 accepts that meaning.
+5. S2 does not own review text or user impressions. If S8 needs them, S8 must obtain them from S5 under a separate S5 contract.
+
+### Other data-model integration points
+
+1. Confirm the canonical external `place_id` type and identity shared by S1 and C1; align shared-list and itinerary references. The current `TEXT` representation is provisional.
+2. Confirm the final names and key types of trip/member/itinerary tables with the responsible S2 teammates.
+3. Confirm route-stop duration ownership under OQ-F13 and the remaining itinerary design decisions recorded above.
+4. After contracts are agreed, update the source mapping in section 4 and merge/check the ER diagram against the complete S2 model and 3NF.

@@ -1,0 +1,16 @@
+
+service: S2
+name: Group Trip Planner
+
+consumers:
+  - team: S5
+    needs:
+      - S5A:N-02
+      - S5B:N-01
+
+  - team: S8
+    needs:
+      - S8A:N-07
+      - S8B:N-03
+
+
