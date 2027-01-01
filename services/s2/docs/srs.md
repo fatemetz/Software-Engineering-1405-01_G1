@@ -1,7 +1,7 @@
 ---
 team: S2      # filled in by the course staff
 doc: srs
-version: "1.1"      # 1.0 is the Phase 3 document; every later change raises it (section 11)
+version: "1.2"      # 1.0 is the Phase 3 document; every later change raises it (section 11)
 ---
 
 
@@ -44,10 +44,10 @@ S2 owns trip information, member preferences, voting, the scheduled itinerary an
 | Group Trip | The set of information about one trip: members, preferences, places of interest and itinerary. | S2 |
 | Trip Creator | The member who creates the trip and invites the others. | S2 |
 | Trip Member | A person taking part in a group trip who can record preferences and take part in decisions and itinerary editing. | S2 |
-| Preference | A member's declared interest in visiting a place or a proposed option. | S2 |
+| Preference | A member's declared interest in visiting a shared place, recorded as an interest score from 1 to 5. | S2 |
 | Shared List | The list of places and options that members record for consideration and planning. | S2 |
-| Voting | The process in which members score each place from 1 to 5; the scores are summed into a ranked leaderboard. | S2 |
-| Quorum | The minimum number or proportion of votes needed for a voting result to be valid. | S2 |
+| Voting | A decision process to resolve disagreements over shared places: each member selects exactly one option per vote; the result is determined by the number of votes for each option. | S2 |
+| Quorum | The minimum number of distinct members who must vote for a voting result to be valid. | S2 |
 | Preference Aggregation | Turning members' preferences into a score for each place, using methods such as average or least misery. | S2 |
 | Itinerary | The scheduled trip plan showing the order and time of place visits and events over the days. | S2 |
 | Stop | A specific place or event that has a time allocated in the itinerary. | S2 |
@@ -68,7 +68,7 @@ S2 owns trip information, member preferences, voting, the scheduled itinerary an
 
 Planning a group trip, especially a multi-day one, requires coordinating members, collecting their interests and preferences, choosing places and scheduling visits. Members may disagree about places, or a proposed plan may not fit real constraints such as opening hours, travel time and event times. S2, one service of the comprehensive Iran discovery and travel system, supports joint planning and turns group preferences into a coherent, feasible plan.
 
-Members create a trip, invite each other, record interests and places in a shared list and score the places in a vote. S2 then proposes a day-by-day, hour-by-hour plan that members edit together. During the trip it must also react to changes, such as a place closing or an event being rescheduled, by replanning. Its main users are people travelling as a group who want one shared, realistic plan without scattered coordination.
+Members create a trip, invite each other, record interest scores from 1 to 5 for places in a shared list and aggregate those preferences. If disagreements over places remain, members can vote by selecting one option each. S2 then proposes a day-by-day, hour-by-hour plan that members edit together. During the trip it must also react to changes, such as a place closing or an event being rescheduled, by replanning. Its main users are people travelling as a group who want one shared, realistic plan without scattered coordination.
 
 ### 2.2 Problem domain
 
@@ -88,9 +88,9 @@ Members create a trip, invite each other, record interests and places in a share
 **Main data and processes**
 
 - Creating and managing group trips and inviting travellers.
-- Recording members' interests and preferences and building a shared list of places.
-- Voting by scoring each place from 1 to 5, with a deadline and a quorum.
+- Recording members' interest scores from 1 to 5 and building a shared list of places.
 - Aggregating preferences into a group score per place (for example average or least misery).
+- Resolving disagreements over shared places by a single-choice vote with a deadline and a quorum.
 - Generating a day-by-day, hour-by-hour itinerary with a per-day heuristic algorithm.
 - Validating the itinerary to prevent time conflicts.
 - Collaborative editing with detection of incompatible changes, so that no member's change is removed unintentionally.
@@ -102,8 +102,8 @@ Members create a trip, invite each other, record interests and places in a share
 **Planning and carrying out a multi-day group trip.** Five people want a three-day trip to Kashan. Some are interested in historical sites; others prefer nature and local experiences. They also want to attend some local events held during the trip. One of them decides to use S2 to coordinate the plan.
 
 1. **Create and invite.** One person creates a trip with destination Kashan, a duration of three days and a date. As trip creator, this person alone may change the core information (destination, start date, duration). The creator then invites the others.
-2. **Interests and places.** Each member records interests and places to visit. S2 gets the area's suggested places from S1. Members add places to the shared list, and place information comes from Facilities & Transportation.
-3. **Voting.** Once the shared list is complete, each member gives each place a score from 1 to 5. The scores of each place are summed and shown as a ranked leaderboard, and places are chosen on the collective preference.
+2. **Interests and places.** Each member records places to visit with an interest score from 1 to 5. S2 gets the area's suggested places from S1. Members add places to the shared list, and place information comes from Facilities & Transportation.
+3. **Preference aggregation and voting.** Once interests have been recorded, S2 computes group scores using the average and least misery methods, and the creator selects an aggregation method. If disagreements over shared places remain, the creator opens a vote with a deadline and quorum. Each member selects one option. At the deadline, if the quorum is reached, the option with the most votes wins; if the highest vote counts are tied, the creator chooses one of the tied options. If the quorum is not reached, the vote is invalid and may be extended.
 4. **Data from other services.** S2 gets place information and travel times from Facilities & Transportation, event sessions on the trip days from S3, place ratings from S5, historical site hours and conditions from S7 and, if needed, walking and cycling routes from S6.
 5. **Generate and validate.** Using the aggregated preferences and this data, S2 proposes a three-day plan with a per-day heuristic. For example, a museum visit is scheduled before closing time, and travel times and fixed event times are respected. The service's validator checks that no time conflict remains.
 6. **Review and edit.** All members see the plan, comment on the order and timing and submit changes. Each change is checked against the latest version. If it does not conflict, a new version is created and shown to everyone. If two members started from the same version and changed the same stop, the second change is not saved and both changes are shown to the member whose change was rejected, to choose. No change is overwritten without members knowing.
@@ -213,32 +213,34 @@ Members create a trip, invite each other, record interests and places in a share
 | Field | Value |
 | --- | --- |
 | Actor | Trip member (voter); the trip creator opens the vote |
-| Goal | As a trip member, I want to score the places in a vote with a set deadline so that the group reaches a decision without scattered follow-ups. |
+| Goal | As a trip member, I want to vote for one of the disputed places within a set deadline so that the group can resolve disagreements without scattered follow-ups. |
 | Priority | Must |
-| Dependencies | US-02; US-03 |
+| Dependencies | US-02; US-03; US-05 |
 | Source | User 1 (members answered late); CS-01; Phase 2 description |
 
 **Main flow**
 
-1. The creator opens a vote on the places in the shared list and sets the deadline and quorum.
+1. After preference aggregation, if a disagreement over shared places remains, the creator opens a vote on at least two distinct places from the shared list and sets the deadline and quorum.
 2. The service shows the vote to all members.
-3. Each member gives every place a score from 1 to 5 and submits the scores.
-4. At the deadline the service closes the vote, sums the scores of each place and shows the places as a ranked leaderboard.
+3. Each member selects exactly one of the offered places and submits one vote.
+4. At the deadline, if the quorum is reached and one option has strictly more votes than every other option, the service closes the vote as "Closed (valid)" and announces the winner and the number of votes for each option.
 
 **Exception flows**
 
-- 1a. If the deadline is in the past or the quorum exceeds the number of members, the vote is not created.
+- 1a. If the deadline is not in the future or is later than one day before the trip start, the quorum is outside the range from 1 to the number of members, or fewer than two distinct valid shared places are selected, the vote is not created.
 - 3a. If the member has already voted, a second submission is not accepted.
-- 3b. If a place has no score or a score outside 1–5, the submission is not accepted.
-- 4a. If the quorum is not reached at the deadline, the result is declared "Invalid" and the creator can extend the deadline.
+- 3b. If the member does not select exactly one offered option, the submission is rejected and no vote is recorded.
+- 4a. If the quorum is not reached at the deadline, the result is declared "Invalid" with no winner; the creator can extend the deadline and the earlier votes are retained.
+- 4b. If the quorum is reached and two or more options tie for the most votes, the status becomes "Awaiting creator decision"; the creator selects one of the tied options as the winner and the vote becomes "Closed (valid)".
 
 **Acceptance criteria**
 
-1. Given a trip with 5 members and quorum 3, when 3 members score every place and the deadline passes, then a "Valid" leaderboard with each place's total score is shown.
-2. Given 2 submissions and quorum 3, when the deadline passes, then the status is "Invalid" and no leaderboard winner is announced (flow 4a).
+1. Given a trip with 5 members and quorum 3, when three distinct members cast one vote each (two for place A and one for place B) and the deadline passes, then the status is "Closed (valid)", place A is announced as the winner, and each option's vote count is shown.
+2. Given two members have voted and the quorum is 3, when the deadline passes, then the status is "Invalid" and no winner is announced (flow 4a).
 3. Given a member has voted, when they submit again, then the second submission is not recorded and "You have already voted" is shown (flow 3a).
 4. Given a creator enters a past deadline, when creating the vote, then it is not created and a deadline error is shown (flow 1a).
-5. Given a member leaves a place unscored or enters 6, when they submit, then nothing is recorded and an error is shown (flow 3b).
+5. Given a member selects no option, multiple options, or a place outside the vote, when they submit, then no vote is recorded and an error is shown (flow 3b).
+6. Given quorum 4 and four members vote (two for place A and two for place B), when the deadline passes, then the status is "Awaiting creator decision"; when the creator chooses one of the tied places, it becomes the winner and the status is "Closed (valid)" (flow 4b).
 
 ### US-05: Aggregate preferences with two methods and compare satisfaction
 
@@ -247,7 +249,7 @@ Members create a trip, invite each other, record interests and places in a share
 | Actor | Trip creator |
 | Goal | As a trip creator, I want to aggregate members' preferences with the average and least misery methods and compare member satisfaction so that I choose places that even the least satisfied member is not unhappy with. |
 | Priority | Must |
-| Dependencies | US-03; US-04 |
+| Dependencies | US-03 |
 | Source | User 2 (member satisfaction); Phase 2 description (R&D question) |
 
 **Main flow**
@@ -451,16 +453,16 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 
 | Current state | Trigger | Next state | Requirement |
 | --- | --- | --- | --- |
-| Start | The creator enters a future deadline and a valid quorum | Open | FR-04.1, FR-04.3 |
-| Start | The deadline is invalid (past, or later than one day before trip start) or the quorum is invalid | Not created (rejected) | FR-04.2 |
-| Open | A member submits scores for the first time | Open | FR-04.4 |
-| Open | A member submits incomplete or out-of-range scores (rejected) | Open | FR-04.13 |
+| Start | The creator selects at least two distinct shared places and enters a valid deadline and quorum | Open | FR-04.1, FR-04.3 |
+| Start | The deadline, quorum or offered places are invalid | Not created (rejected) | FR-04.2 |
+| Open | Before the deadline, a member selects exactly one offered option for the first time | Open | FR-04.4 |
+| Open | A member submits no option, multiple options or an option outside the vote (rejected) | Open | FR-04.4 |
 | Open | A member who has voted tries to vote again (rejected) | Open | FR-04.5 |
-| Open | Deadline passes, voters ≥ quorum and one place has the highest total | Closed (valid) | FR-04.6, FR-04.7 |
+| Open | Deadline passes, voters ≥ quorum and one option has strictly more votes than every other option | Closed (valid) | FR-04.6, FR-04.7 |
 | Open | Deadline passes and voters < quorum | Invalid | FR-04.8 |
 | Invalid | The creator extends the deadline | Open | FR-04.9 |
-| Closed (valid) / Invalid | A member votes | Unchanged | FR-04.10 |
-| Open | Deadline passes, voters ≥ quorum and the top totals are tied | Awaiting creator decision | FR-04.11 |
+| Closed (valid) / Invalid / Awaiting creator decision | A member attempts to vote (rejected) | Unchanged | FR-04.10 |
+| Open | Deadline passes, voters ≥ quorum and two or more options tie for the most votes | Awaiting creator decision | FR-04.11 |
 | Awaiting creator decision | The creator picks one of the tied places | Closed (valid) | FR-04.12 |
 
 ### Itinerary
@@ -799,28 +801,28 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 
 | Field | Value |
 | --- | --- |
-| Description | WHEN the creator sets a deadline and quorum for the places in the shared list, the service SHALL create a vote with status "Open". |
+| Description | WHEN the creator sets a valid deadline and quorum and selects at least two distinct places from the shared list, the service SHALL create a vote with status "Open". |
 | Trigger | Vote creation request |
-| Preconditions | The user is signed in and is the trip creator. The places are in the shared list; the deadline is in the future and at most one day before the trip start date (DE-F5); 1 ≤ quorum ≤ number of members. |
+| Preconditions | The user is signed in and is the trip creator. The offered places are distinct and belong to the same trip's shared list; the deadline is in the future and at most one day before the trip start date (DE-F5); 1 ≤ quorum ≤ number of members. |
 | Postconditions | An "Open" vote is stored. |
 | Inputs | Places, deadline, quorum |
 | Outputs | Vote ID |
 | Priority | Must |
-| Verification | Test: 5 members, quorum 3, deadline tomorrow; status "Open". |
+| Verification | Test: 5 members, quorum 3, two valid shared places, a valid deadline tomorrow; status "Open". |
 | Related story | US-04 |
 
 ### FR-04.2: Reject an invalid vote
 
 | Field | Value |
 | --- | --- |
-| Description | IF the deadline is in the past or later than one day before the trip start, or the quorum exceeds the number of members or is below 1, THEN the service SHALL reject vote creation with an error message. |
+| Description | IF the deadline is not in the future or is later than one day before the trip start, the quorum exceeds the number of members or is below 1, or the selected options are not at least two distinct places from the same trip's shared list, THEN the service SHALL reject vote creation with an error message. |
 | Trigger | Vote creation request |
 | Preconditions | The user is signed in and is the trip creator. |
 | Postconditions | No vote is created. |
-| Inputs | Deadline, quorum |
-| Outputs | Deadline or quorum error message |
+| Inputs | Places, deadline, quorum |
+| Outputs | Place, deadline or quorum error message |
 | Priority | Must |
-| Verification | Test: yesterday's deadline, a deadline later than one day before the start, quorum 6 for 5 members; all rejected. |
+| Verification | Test: yesterday's deadline, a deadline later than one day before the start, quorum 6 for 5 members, only one option, duplicate options or a place outside the trip's shared list; all rejected. |
 | Related story | US-04 |
 
 ### FR-04.3: Show the vote to members
@@ -832,65 +834,65 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | Preconditions | The vote is "Open". |
 | Postconditions | No data changes. |
 | Inputs | Vote ID |
-| Outputs | Places to score and deadline |
+| Outputs | Vote ID, available options, deadline and quorum |
 | Priority | Must |
-| Verification | Test: all 5 members see the vote. |
+| Verification | Test: all 5 members see the vote and its available options, deadline and quorum. |
 | Related story | US-04 |
 
 ### FR-04.4: Record a vote
 
 | Field | Value |
 | --- | --- |
-| Description | WHEN a member who has not voted submits a score from 1 to 5 for every place in the vote, the service SHALL record the scores. |
-| Trigger | Scores submitted |
-| Preconditions | The user is signed in and is a trip member. The vote is "Open" and the member has not voted. |
-| Postconditions | The member's scores are stored. |
-| Inputs | A score (1–5) per place |
-| Outputs | Vote confirmation |
+| Description | WHEN a member who has not voted submits exactly one offered option before the deadline, the service SHALL record one vote for that option. IF the submission selects no option, multiple options or an option outside the vote, THEN the service SHALL reject it with an error message and record no vote. |
+| Trigger | Vote submitted |
+| Preconditions | The user is signed in and is a member of the trip associated with the vote. The vote is "Open", the deadline has not passed, and the member has not voted in that vote. |
+| Postconditions | One vote for the selected option is stored for a valid submission; no vote is stored for an invalid submission. |
+| Inputs | Vote ID, selected place ID |
+| Outputs | Vote confirmation or invalid-option error message |
 | Priority | Must |
-| Verification | Test: one submission scoring every place is recorded. |
+| Verification | Test: one valid option is recorded; submissions with no option, multiple options or an option outside the vote are rejected without recording a vote. |
 | Related story | US-04 |
 
 ### FR-04.5: Reject a second vote
 
 | Field | Value |
 | --- | --- |
-| Description | IF the member has already voted, THEN the service SHALL reject a second vote. |
-| Trigger | Scores submitted |
+| Description | IF the member has already voted in the same vote, THEN the service SHALL reject a second vote. |
+| Trigger | Vote submitted |
 | Preconditions | The user is signed in and is a trip member. |
-| Postconditions | The second submission is not recorded. |
-| Inputs | Scores |
+| Postconditions | The second submission is not recorded and the original vote is unchanged. |
+| Inputs | Vote ID, selected place ID |
 | Outputs | "You have already voted" message |
 | Priority | Must |
-| Verification | Test: two votes from one member; the second is rejected. |
+| Verification | Test: two submissions by the same member for the same vote; the second is rejected and the first remains unchanged. |
 | Related story | US-04 |
 
 ### FR-04.6: Close a valid vote
 
 | Field | Value |
 | --- | --- |
-| Description | WHEN the deadline passes, the number of voters is at least the quorum and one place has the highest total score, the service SHALL set the vote status to "Closed (valid)". |
+| Description | WHEN the deadline passes, the number of distinct voters is at least the quorum and one option has strictly more votes than every other option, the service SHALL set the vote status to "Closed (valid)" and record that option as the winner. |
 | Trigger | Deadline reached |
 | Preconditions | The vote is "Open". |
-| Postconditions | Status is "Closed (valid)". |
-| Inputs | Deadline, number of voters, scores |
-| Outputs | — |
+| Postconditions | Status is "Closed (valid)" and the winning option is recorded. |
+| Inputs | Deadline, number of distinct voters, vote count per option |
+| Outputs | Vote status and winning option |
 | Priority | Must |
-| Verification | Test: 3 voters and deadline passed; status "Closed (valid)". |
+| Verification | Test: quorum 3, three voters (two for A and one for B), deadline passed; status "Closed (valid)" and A is the winner. |
 | Related story | US-04 |
 
 ### FR-04.7: Announce a valid result
 
 | Field | Value |
 | --- | --- |
-| Description | WHEN a vote becomes "Closed (valid)", the service SHALL show the places as a leaderboard ranked by the sum of their scores. |
+| Description | WHEN a vote becomes "Closed (valid)", the service SHALL show the winning option and the number of votes received by each offered option, including options receiving zero votes. |
 | Trigger | Valid closing |
 | Preconditions | The vote is "Closed (valid)". |
 | Postconditions | The result is visible to all members. |
 | Inputs | — |
-| Outputs | Leaderboard with each place's total score |
+| Outputs | Winning option and vote count per option |
 | Priority | Must |
-| Verification | Test: each total equals the sum of the recorded scores and places are ranked by total. |
+| Verification | Test: for three options with two, one and zero votes, the result shows those counts and the first option as winner. After a tie is resolved, the creator's selected winner is shown with the original vote counts. |
 | Related story | US-04 |
 
 ### FR-04.8: Invalidate a vote
@@ -914,67 +916,67 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | Description | WHEN the creator extends the deadline of an "Invalid" vote to a future time, the service SHALL return it to "Open". |
 | Trigger | Deadline extension |
 | Preconditions | The user is signed in and is the trip creator. The vote is "Invalid"; the new deadline is at most one day before the trip start date (DE-F5). |
-| Postconditions | Status "Open" with the new deadline; earlier scores are kept (AS-F2). |
+| Postconditions | Status "Open" with the new deadline; earlier votes are kept (AS-F2). |
 | Inputs | New deadline |
 | Outputs | Open vote |
 | Priority | Must |
-| Verification | Test: extend an invalid vote; "Open" and the earlier scores are kept. |
+| Verification | Test: extend an invalid vote; status "Open", earlier votes are kept and members who already voted cannot vote again in the same vote. |
 | Related story | US-04 |
 
 ### FR-04.10: Reject votes after closing
 
 | Field | Value |
 | --- | --- |
-| Description | IF the vote is not "Open", THEN the service SHALL reject a new vote. |
-| Trigger | Scores submitted |
+| Description | IF the vote is not "Open" or the deadline has been reached, THEN the service SHALL reject a new vote. |
+| Trigger | Vote submitted |
 | Preconditions | The user is signed in and is a trip member. |
 | Postconditions | The vote is not recorded. |
-| Inputs | Scores |
+| Inputs | Vote ID, selected place ID |
 | Outputs | "Voting is closed" message |
 | Priority | Should |
-| Verification | Test: vote after the deadline; rejected. |
+| Verification | Test: voting after the deadline or while awaiting the creator's decision is rejected. |
 | Related story | US-04 |
 
 ### FR-04.11: Handle a tie
 
 | Field | Value |
 | --- | --- |
-| Description | IF at the deadline the quorum is reached and two or more places are tied for the highest total score, THEN the service SHALL set the status to "Awaiting creator decision". |
+| Description | IF at the deadline the quorum is reached and two or more options tie for the most votes, THEN the service SHALL set the status to "Awaiting creator decision". |
 | Trigger | Deadline reached |
 | Preconditions | The vote is "Open" and voters ≥ quorum. |
-| Postconditions | No final result yet; the creator must pick one of the tied options. |
-| Inputs | Total scores |
+| Postconditions | No final winner is recorded; the creator must pick one of the tied options with the most votes. |
+| Inputs | Vote count per option |
 | Outputs | Tie notice to the creator |
 | Priority | Should |
-| Verification | Test: two places with equal highest totals; status "Awaiting creator decision". |
+| Verification | Test: quorum 4, two options with two votes each; status "Awaiting creator decision" and no final winner. |
 | Related story | US-04 |
 
 ### FR-04.12: Creator's final choice
 
 | Field | Value |
 | --- | --- |
-| Description | WHEN the creator selects one of the tied places, the service SHALL record it as the top-ranked place and set the status to "Closed (valid)". |
+| Description | WHEN the creator selects one of the options tied for the most votes, the service SHALL record it as the winner and set the status to "Closed (valid)". |
 | Trigger | Creator's choice |
-| Preconditions | The user is the creator and the vote is "Awaiting creator decision". |
-| Postconditions | The final result is stored and visible to all members. |
+| Preconditions | The user is the trip creator, the vote is "Awaiting creator decision", and the selected option is one of those tied for the most votes. |
+| Postconditions | The winner is stored and the final result is visible to all members; the original vote counts are unchanged. |
 | Inputs | Selected place |
 | Outputs | Final result |
 | Priority | Should |
-| Verification | Test: choose one tied place; status "Closed (valid)" with that place ranked first. |
+| Verification | Test: select one tied top option; status "Closed (valid)" with that option as winner. A non-tied option is not accepted. |
 | Related story | US-04 |
 
-### FR-04.13: Reject incomplete or out-of-range scores
+### FR-04.13: REMOVED
 
 | Field | Value |
 | --- | --- |
-| Description | IF a submission lacks a score for a place or has a score outside 1 to 5, THEN the service SHALL reject the whole submission with an error message. |
-| Trigger | Scores submitted |
-| Preconditions | The user is signed in and is a trip member. The vote is "Open". |
-| Postconditions | No score is recorded. |
-| Inputs | Scores |
-| Outputs | Error message |
-| Priority | Must |
-| Verification | Test: omit one place, then submit 0 and 6; all rejected. |
+| Description | Removed: US-04 uses single-choice voting rather than interest scores. Invalid option selections are handled by FR-04.4. The ID is retained for earlier references. |
+| Trigger | — |
+| Preconditions | — |
+| Postconditions | — |
+| Inputs | — |
+| Outputs | — |
+| Priority | Removed |
+| Verification | — |
 | Related story | US-04 |
 
 ### FR-05.1: Aggregate by average
@@ -2156,7 +2158,7 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | US-01 | User 1; CS-01; Phase 2 description | FR-01.1 to FR-01.4 | NFR-01.1, NFR-02.1 | — |
 | US-02 | User 1; CS-01; Phase 2 description | FR-02.1 to FR-02.9 | NFR-02.1, NFR-02.2 | — |
 | US-03 | User 1; CS-01; Phase 2 description | FR-03.1 to FR-03.9 | NFR-01.1, NFR-02.1, NFR-02.2, NFR-03.1, NFR-03.2, NFR-06.5 | N-01, N-02 |
-| US-04 | User 1; Phase 2 description | FR-04.1 to FR-04.13 | NFR-01.1, NFR-02.1, NFR-02.2 | — |
+| US-04 | User 1; Phase 2 description | FR-04.1 to FR-04.12 (FR-04.13 removed) | NFR-01.1, NFR-02.1, NFR-02.2 | — |
 | US-05 | User 2; Phase 2 description (R&D question) | FR-05.1 to FR-05.7 | NFR-05.2, NFR-06.5, NFR-06.6 | — |
 | US-06 | User 1; User 2; CS-01; Phase 2 description | FR-06.1 to FR-06.20 | NFR-06.1, NFR-06.2, NFR-06.3, NFR-06.4, NFR-06.5, NFR-06.6 | N-02, N-03, N-05, N-09 |
 | US-07 | User 2; CS-02 | FR-07.1 to FR-07.9 | NFR-01.1, NFR-02.1, NFR-06.4, NFR-07.1 | — |
@@ -2172,8 +2174,8 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | Validity | V-01: sources of US-01 to US-09 | The conversations with User 1 and User 2 were held and recorded by the team, and the source of needs attributed to them is stated in US-01 to US-09. | Fixed: conversations with two users were held, an anonymous summary recorded and story sources reviewed. |
 | Consistency | V-02: FR-04.5, state model, US-04 | The vote state model trigger "member votes again" could suggest a second vote is accepted, which US-04 rejects. | Fixed: trigger changed to "attempt to vote again (rejected)". |
 | Consistency | V-03: FR-07.9, FR-09.7 | The trip transition from "In progress" to "Ended" referred to FR-07.9 (plan finalization) although trip end is defined in FR-09.7. | Fixed: the reference was changed to FR-09.7. |
-| Consistency | V-04: FR-05.10, OQ-F3 | FR-05.10 recalculates the group score on every interest change, but OQ-F3 left the choice between immediate and periodic recalculation open. | Open: the team must choose a policy; if immediate, close OQ-F3 and keep FR-05.10, otherwise revise FR-05.10. |
-| Consistency | V-05: scenario steps 6 and 7, US-03, US-07, US-08 | The group approval rule and score scale differed between the scenario, stories, requirements and tests. | Fixed: unified; a replacement is approved by majority (AS-F5: more than half) and the score scale is 1 to 5. |
+| Consistency | V-04: FR-05.7, OQ-F3 | The earlier reference to FR-05.10 was obsolete; FR-05.7 governs recalculation after an interest change. | Fixed: references aligned with FR-05.7 and the existing answer to OQ-F3 (immediate recalculation until the trip starts). |
+| Consistency | V-05: scenario steps 6 and 7, US-03, US-07, US-08 | The group approval rule and score scale differed between the scenario, stories, requirements and tests. | Fixed: unified; a replacement is approved by majority (AS-F5: more than half) and the US-03 interest score scale is 1 to 5. |
 | Completeness | V-06: FR-07.9, OQ-F1 | FR-07.9 sets the trip to "Planned" but there is no separate story for finalizing the plan. | Open: add a story such as US-12 with actor, scenario, exception flow and acceptance criteria, or add finalization criteria to a suitable story and correct the FR-07.9 reference. |
 | Completeness | V-07: S6, OQ-N3 | S6 was in the service boundary as a route source, but no functional requirement requested or used its data. | Fixed: S6 is used as an optional route source in US-06 and FR-06.16 to FR-06.18 were defined (DE-F4). |
 | Belongs to this service | V-08: FR-03.3, OQ-F10 | The owner of manual place search, S1 or Facilities & Transportation, was unclear. | Fixed: manual place search was removed (FR-03.3, W-12). |
@@ -2196,7 +2198,7 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | AS-F7 | Assumption | The creator declares the trip end manually; although US-01 now has a start date (DE-F1), automatic ending is undecided. | FR-09.7 | Confirm the permitted role and add a clear acceptance criterion. |
 | OQ-F1 | Open question | Is finalizing the plan done by the creator alone or does it need group approval? Should a separate story be added? | FR-07.9 | S2 team, second coach meeting. Answered: the creator's approval is enough. |
 | OQ-F2 | Open question | After an invitation expires and the traveller tries to accept, is the creator notified or do members follow up? | FR-02.7 | S2 team, second coach meeting. Answered: follow-up is left to members. |
-| OQ-F3 | Open question | Is the group score recalculated immediately on each interest change or at intervals? | FR-05.10 | S2 team, align with FR-05.10. Answered: immediately until the trip starts; interest cannot be changed during the trip. |
+| OQ-F3 | Open question | Is the group score recalculated immediately on each interest change or at intervals? | FR-05.7 | S2 team, align with FR-05.7. Answered: immediately until the trip starts; interest cannot be changed during the trip. |
 | OQ-F4 | Open question | Until when may interests and votes be recorded or edited? Must the last edit time be recorded? | FR-03.7, FR-04.9 | S2 team. Answered: interest editing until the trip start (DE-F5). |
 | OQ-F5 | Open question | Exact formula of member satisfaction and number of top places for comparing the two methods? | FR-05.3, NFR-06.6 | S2 team, approve with OQ-N6. Answer: the average of the member's interest in the places selected for the plan. |
 | OQ-F6 | Open question | How, and with what weight, is the S5 rating combined with member preferences? | FR-05.9 | S2 and S5 teams. Answered: no combination; S5 ratings are only shown to users; requirements 8, 9 and 10 related to this were removed. |
@@ -2219,7 +2221,7 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | DE-F2 | Decision | A traveller can accept or reject an invitation; an unanswered invitation expires. | FR-02.3, FR-02.5, FR-02.6, FR-02.9 | Added after the second coach meeting. |
 | DE-F3 | Decision | No notification is sent to the creator about an attempt to accept an expired invitation. | FR-02.7 (removed), W-10 | Team decision: the creator sends a new invitation if needed. |
 | DE-F4 | Decision | S6 is an optional source of walking and cycling routes in plan generation; without it the plan is built without route information. | FR-06.16 to FR-06.18, N-09 | Per the Phase 2 description and scenario step 4 (if needed). |
-| DE-F5 | Decision | A vote deadline is at most one day before the trip starts; interest may be edited until the start date. | FR-03.7, FR-04.1, FR-04.2, FR-04.9 | Scores are fixed before the plan is built and executed; interests do not change after the trip starts. |
+| DE-F5 | Decision | A vote deadline is at most one day before the trip starts; interest may be edited until the start date. | FR-03.7, FR-04.1, FR-04.2, FR-04.9 | Place votes close by the agreed deadline; interest scores may be edited until the trip starts but not during the trip. |
 | DE-F6 | Decision | In a tie (US-04 vote and US-08 replacement approval) the creator gives the final approval. | FR-04.11, FR-04.12, FR-08.12 | Team decision: no extra vote is held. |
 | DE-F7 | Decision | The creator does not withdraw a sent invitation; it is only accepted, rejected or expires. | FR-02.3, FR-02.5, W-11 | Team decision, complementing DE-F2. |
 | DE-F8 | Decision | S2 only issues a single-use review permit; the review is recorded in S5. | FR-09.4, FR-09.9, FR-09.10 | S5 asks S2 whether a permit exists when a review is written. |
@@ -2230,3 +2232,4 @@ Four supporting entities (invitation, vote, itinerary, replacement proposal) als
 | --- | --- | --- |
 | 1.0 | Baseline from the Phase 3 document | — |
 | 1.1 | Replacement majority counted over voters at the deadline (FR-08.7, FR-08.9, FR-08.12, AS-F5); visit duration and route selection defined (FR-06.16, FR-06.19, FR-06.20) | Remove inconsistencies in US-06 and US-08 |
+| 1.2 | Aligned single-choice voting in US-04, the Vote state model and FR-04.1 to FR-04.12. Marked FR-04.13 as REMOVED. Updated the US-05 dependency, glossary, scenario, traceability and DE-F5. Corrected the recalculation reference in V-04 and OQ-F3 to FR-05.7. | Keep the 1–5 scale for US-03 preferences and US-05 aggregation. Resolve remaining disagreements by counting one vote per participating member. |
